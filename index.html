@@ -1,0 +1,1254 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NSE All-Stock DCF Valuation Engine</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            navy: {
+              950: '#070D19',
+              900: '#0F172A',
+              800: '#1E293B',
+              700: '#334155',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body { background-color: #070D19; color: #E2E8F0; }
+    .mono { font-family: 'JetBrains Mono', monospace; }
+    input[type="range"] {
+      accent-color: #06B6D4;
+      cursor: pointer;
+    }
+    ::-webkit-scrollbar { width: 7px; height: 7px; }
+    ::-webkit-scrollbar-track { background: #0F172A; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #475569; }
+    @media print {
+      body { background: #FFFFFF !important; color: #0F172A !important; }
+      .no-print { display: none !important; }
+      .print-card {
+        background: #FFFFFF !important;
+        border: 1px solid #CBD5E1 !important;
+        color: #0F172A !important;
+        break-inside: avoid;
+      }
+      .print-text-dark { color: #0F172A !important; }
+      #main-grid { display: block !important; }
+    }
+  </style>
+</head>
+<body class="min-h-screen font-sans antialiased selection:bg-cyan-500/30 selection:text-cyan-200">
+
+  <!-- Top Navigation Bar -->
+  <header class="sticky top-0 z-30 border-b border-slate-800/80 bg-[#070D19]/90 backdrop-blur-md">
+    <div class="max-w-[1600px] mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-lg bg-gradient-to-br from-cyan-500 to-blue-600 flex items-center justify-center shadow-lg shadow-cyan-500/20">
+          <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3 17l6-6 4 4 8-8M14 7h7v7" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-base sm:text-lg font-bold tracking-tight text-white leading-tight">NSE All-Stock DCF Valuation Engine</h1>
+          <p class="text-xs text-slate-400">Interactive FCFF Model · Reverse DCF · CAPM WACC · Football Field</p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2 no-print">
+        <span id="dataStatusPill" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-slate-800/90 text-slate-300 border border-slate-700/80">
+          <span class="w-2 h-2 rounded-full bg-cyan-400"></span>
+          <span id="dataStatusText">NSE Snapshot</span>
+        </span>
+        <button id="btnWaccModal" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-cyan-500/30 transition">
+          CAPM WACC Builder
+        </button>
+        <button id="btnShareLink" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">
+          Copy Scenario Link
+        </button>
+        <button id="btnExportCsv" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">
+          Export CSV
+        </button>
+        <button onclick="window.print()" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-cyan-600 hover:bg-cyan-500 text-white transition shadow-sm">
+          Print / PDF
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Container -->
+  <div class="max-w-[1600px] mx-auto px-4 sm:px-6 py-5 space-y-5">
+
+    <!-- Stock Selector & Quick Presets -->
+    <section class="bg-slate-900/80 border border-slate-800 rounded-xl p-4 no-print">
+      <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 flex-1">
+          <div class="relative flex-1 max-w-md">
+            <input
+              id="stockSearch"
+              type="text"
+              placeholder="Search Nifty 50 stock (e.g., CIPLA, TCS, RELIANCE, ITC)..."
+              class="w-full bg-slate-950 border border-slate-700 focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 rounded-lg pl-9 pr-3 py-2 text-sm text-white placeholder-slate-500 outline-none"
+              autocomplete="off"
+            />
+            <svg class="w-4 h-4 text-slate-500 absolute left-3 top-2.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M17 11A6 6 0 1 1 5 11a6 6 0 0 1 12 0z" />
+            </svg>
+            <div id="searchDropdown" class="hidden absolute left-0 right-0 mt-1 max-h-64 overflow-y-auto bg-slate-900 border border-slate-700 rounded-lg shadow-2xl z-40"></div>
+          </div>
+          <button id="btnCustomMode" class="px-3 py-2 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-amber-300 border border-amber-500/30 transition whitespace-nowrap">
+            + Custom Stock Mode
+          </button>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-1.5">
+          <span class="text-xs text-slate-400 mr-1">Quick Load:</span>
+          <button class="quick-chip px-2.5 py-1 rounded-md text-xs font-medium bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 hover:bg-cyan-500/25 transition" data-ticker="CIPLA.NS">CIPLA</button>
+          <button class="quick-chip px-2.5 py-1 rounded-md text-xs font-medium bg-slate-800 text-slate-300 border border-slate-700 hover:bg-slate-700 transition" data-ticker="TCS.NS">TCS</button>
+          <button class="quick-chip px-2.5 py-1 rounded-md text-xs font-medium bg-slate-800 text-slate-300 border border-slate-700 hover:bg-slate-700 transition" data-ticker="RELIANCE.NS">RELIANCE</button>
+          <button class="quick-chip px-2.5 py-1 rounded-md text-xs font-medium bg-slate-800 text-slate-300 border border-slate-700 hover:bg-slate-700 transition" data-ticker="SUNPHARMA.NS">SUNPHARMA</button>
+          <button class="quick-chip px-2.5 py-1 rounded-md text-xs font-medium bg-slate-800 text-slate-300 border border-slate-700 hover:bg-slate-700 transition" data-ticker="ITC.NS">ITC</button>
+          <button class="quick-chip px-2.5 py-1 rounded-md text-xs font-medium bg-slate-800 text-slate-300 border border-slate-700 hover:bg-slate-700 transition" data-ticker="HDFCBANK.NS">HDFCBANK</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Bank / NBFC Sector Guardrail Banner -->
+    <div id="sectorWarningBanner" class="hidden bg-amber-500/10 border border-amber-500/40 rounded-xl p-4 flex items-start gap-3">
+      <svg class="w-5 h-5 text-amber-400 shrink-0 mt-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v4m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
+      </svg>
+      <div class="text-xs sm:text-sm text-amber-200 leading-relaxed">
+        <strong class="text-amber-300">Financial Services / Banking Sector Detected:</strong> Standard Unlevered FCFF DCF is structurally unsuitable for Banks, NBFCs, and Insurance firms because debt acts as raw operating capital rather than financing. Evaluate this company using <strong>Price-to-Book (P/B vs. ROE)</strong>, <strong>Residual Income</strong>, or a <strong>Dividend Discount Model (DDM)</strong> instead.
+      </div>
+    </div>
+
+    <!-- Live Market Snapshot Strip -->
+    <section class="bg-slate-900/80 border border-slate-800 rounded-xl p-4 print-card">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-center">
+        <div class="lg:col-span-4">
+          <div class="flex items-center gap-2 flex-wrap">
+            <h2 id="snapName" class="text-lg sm:text-xl font-bold text-white print-text-dark">Cipla Ltd.</h2>
+            <span id="snapTicker" class="mono text-xs px-2 py-0.5 rounded bg-slate-800 text-cyan-300 border border-slate-700">CIPLA.NS</span>
+            <span id="snapSector" class="text-xs px-2 py-0.5 rounded bg-blue-500/15 text-blue-300 border border-blue-500/30">Healthcare</span>
+          </div>
+          <div class="mt-2 flex items-baseline gap-3">
+            <span id="snapPrice" class="mono text-2xl sm:text-3xl font-bold text-white print-text-dark">₹1,485.00</span>
+            <span id="snapChange" class="mono text-sm font-semibold text-emerald-400">+₹14.20 (+0.97%)</span>
+          </div>
+        </div>
+
+        <div class="lg:col-span-4">
+          <div class="flex justify-between text-xs text-slate-400 mb-1.5">
+            <span>52W Low: <strong id="snapLow52" class="mono text-slate-200">₹1,310</strong></span>
+            <span class="text-slate-500">52-Week Range</span>
+            <span>52W High: <strong id="snapHigh52" class="mono text-slate-200">₹1,702</strong></span>
+          </div>
+          <div class="w-full h-2.5 bg-slate-800 rounded-full overflow-hidden relative">
+            <div id="rangeFill" class="h-full bg-gradient-to-r from-cyan-600 to-cyan-400 rounded-full" style="width: 45%"></div>
+          </div>
+        </div>
+
+        <div class="lg:col-span-4 grid grid-cols-3 gap-2 text-center">
+          <div class="bg-slate-950/70 border border-slate-800 rounded-lg p-2.5">
+            <div class="text-[11px] text-slate-400">Market Cap</div>
+            <div id="snapMcap" class="mono text-sm font-semibold text-white mt-0.5">₹1,19,920 Cr</div>
+          </div>
+          <div class="bg-slate-950/70 border border-slate-800 rounded-lg p-2.5">
+            <div class="text-[11px] text-slate-400">Trailing P/E</div>
+            <div id="snapPE" class="mono text-sm font-semibold text-white mt-0.5">26.4x</div>
+          </div>
+          <div class="bg-slate-950/70 border border-slate-800 rounded-lg p-2.5">
+            <div class="text-[11px] text-slate-400">Beta (5Y)</div>
+            <div id="snapBeta" class="mono text-sm font-semibold text-white mt-0.5">0.62</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Main 2-Column Workspace -->
+    <div id="main-grid" class="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
+
+      <!-- Left Sidebar: DCF Inputs & Sliders -->
+      <aside class="xl:col-span-4 bg-slate-900/80 border border-slate-800 rounded-xl p-4 space-y-5 no-print">
+        <div class="flex items-center justify-between">
+          <h3 class="text-sm font-bold uppercase tracking-wider text-slate-300">Model Assumptions</h3>
+          <div class="inline-flex rounded-lg bg-slate-950 p-0.5 border border-slate-800">
+            <button class="scenario-btn px-2.5 py-1 rounded-md text-xs font-semibold text-slate-400 hover:text-white transition" data-case="bear">Bear</button>
+            <button class="scenario-btn px-2.5 py-1 rounded-md text-xs font-semibold bg-cyan-600 text-white transition" data-case="base">Base</button>
+            <button class="scenario-btn px-2.5 py-1 rounded-md text-xs font-semibold text-slate-400 hover:text-white transition" data-case="bull">Bull</button>
+          </div>
+        </div>
+
+        <!-- Operating Drivers -->
+        <div class="space-y-3.5 border-t border-slate-800 pt-4">
+          <div class="text-xs font-semibold uppercase tracking-wider text-cyan-400">Operating Drivers (5-Yr Horizon)</div>
+
+          <div>
+            <div class="flex justify-between text-xs mb-1">
+              <label for="revGrowth" class="text-slate-300">Revenue CAGR (%)</label>
+              <span id="valRevGrowth" class="mono font-semibold text-cyan-300">11.5%</span>
+            </div>
+            <input id="revGrowth" type="range" min="-5" max="35" step="0.5" value="11.5" class="w-full" />
+          </div>
+
+          <div>
+            <div class="flex justify-between text-xs mb-1">
+              <label for="ebitMargin" class="text-slate-300">Target EBIT Margin (%)</label>
+              <span id="valEbitMargin" class="mono font-semibold text-cyan-300">22.0%</span>
+            </div>
+            <input id="ebitMargin" type="range" min="2" max="55" step="0.5" value="22.0" class="w-full" />
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <div class="flex justify-between text-xs mb-1">
+                <label for="taxRate" class="text-slate-300">Tax Rate (%)</label>
+                <span id="valTaxRate" class="mono font-semibold text-slate-200">25.2%</span>
+              </div>
+              <input id="taxRate" type="range" min="10" max="40" step="0.2" value="25.2" class="w-full" />
+            </div>
+            <div>
+              <div class="flex justify-between text-xs mb-1">
+                <label for="daPct" class="text-slate-300">D&amp;A (% Rev)</label>
+                <span id="valDaPct" class="mono font-semibold text-slate-200">4.2%</span>
+              </div>
+              <input id="daPct" type="range" min="0.5" max="15" step="0.1" value="4.2" class="w-full" />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <div class="flex justify-between text-xs mb-1">
+                <label for="capexPct" class="text-slate-300">CapEx (% Rev)</label>
+                <span id="valCapexPct" class="mono font-semibold text-slate-200">5.5%</span>
+              </div>
+              <input id="capexPct" type="range" min="0.5" max="25" step="0.1" value="5.5" class="w-full" />
+            </div>
+            <div>
+              <div class="flex justify-between text-xs mb-1">
+                <label for="nwcPct" class="text-slate-300">ΔNWC (% ΔRev)</label>
+                <span id="valNwcPct" class="mono font-semibold text-slate-200">10.0%</span>
+              </div>
+              <input id="nwcPct" type="range" min="-5" max="30" step="0.5" value="10.0" class="w-full" />
+            </div>
+          </div>
+        </div>
+
+        <!-- Valuation & Terminal Assumptions -->
+        <div class="space-y-3.5 border-t border-slate-800 pt-4">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold uppercase tracking-wider text-cyan-400">Discount &amp; Terminal</span>
+            <button id="btnOpenWaccInline" class="text-[11px] text-cyan-400 hover:underline">Build via CAPM →</button>
+          </div>
+
+          <div>
+            <div class="flex justify-between text-xs mb-1">
+              <label for="wacc" class="text-slate-300">WACC (%)</label>
+              <span id="valWacc" class="mono font-semibold text-cyan-300">11.2%</span>
+            </div>
+            <input id="wacc" type="range" min="7.0" max="20.0" step="0.1" value="11.2" class="w-full" />
+          </div>
+
+          <div>
+            <div class="flex justify-between text-xs mb-1">
+              <label for="termGrowth" class="text-slate-300">Terminal Growth Rate (%)</label>
+              <span id="valTermGrowth" class="mono font-semibold text-cyan-300">5.0%</span>
+            </div>
+            <input id="termGrowth" type="range" min="2.0" max="8.0" step="0.1" value="5.0" class="w-full" />
+          </div>
+
+          <div>
+            <div class="flex justify-between text-xs mb-1">
+              <label for="exitMultiple" class="text-slate-300">Exit EV/EBITDA Multiple (x)</label>
+              <span id="valExitMultiple" class="mono font-semibold text-cyan-300">16.5x</span>
+            </div>
+            <input id="exitMultiple" type="range" min="5" max="40" step="0.5" value="16.5" class="w-full" />
+          </div>
+        </div>
+
+        <!-- Base Financials & Balance Sheet -->
+        <div class="space-y-3 border-t border-slate-800 pt-4">
+          <div class="text-xs font-semibold uppercase tracking-wider text-cyan-400">Base Financials (₹ Crores)</div>
+          <div class="grid grid-cols-2 gap-2.5">
+            <div>
+              <label class="block text-[11px] text-slate-400 mb-1">TTM Revenue (₹ Cr)</label>
+              <input id="baseRevenue" type="number" step="10" value="26500" class="mono w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white focus:border-cyan-500 outline-none" />
+            </div>
+            <div>
+              <label class="block text-[11px] text-slate-400 mb-1">Current Price (₹)</label>
+              <input id="cmpInput" type="number" step="1" value="1485" class="mono w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white focus:border-cyan-500 outline-none" />
+            </div>
+            <div>
+              <label class="block text-[11px] text-slate-400 mb-1">Cash &amp; Equiv (₹ Cr)</label>
+              <input id="cashInput" type="number" step="10" value="8450" class="mono w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white focus:border-cyan-500 outline-none" />
+            </div>
+            <div>
+              <label class="block text-[11px] text-slate-400 mb-1">Total Debt (₹ Cr)</label>
+              <input id="debtInput" type="number" step="10" value="560" class="mono w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white focus:border-cyan-500 outline-none" />
+            </div>
+            <div class="col-span-2">
+              <label class="block text-[11px] text-slate-400 mb-1">Diluted Shares Outstanding (Crores)</label>
+              <input id="sharesInput" type="number" step="0.01" value="80.76" class="mono w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white focus:border-cyan-500 outline-none" />
+            </div>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Right Workspace: Outputs, Reverse DCF, Charts, Table, Heatmap -->
+      <main class="xl:col-span-8 space-y-5">
+
+        <!-- KPI Summary Row -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+          <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-4 print-card">
+            <div class="flex items-center justify-between">
+              <span class="text-xs text-slate-400 font-medium">Intrinsic Value (DCF)</span>
+              <span id="verdictBadge" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">UNDERVALUED</span>
+            </div>
+            <div id="kpiIntrinsic" class="mono text-2xl font-bold text-white mt-2 print-text-dark">₹1,642</div>
+            <div id="kpiUpside" class="mono text-xs font-semibold text-emerald-400 mt-1">+10.6% vs CMP</div>
+          </div>
+
+          <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-4 print-card">
+            <div class="text-xs text-slate-400 font-medium">Exit EV/EBITDA Value</div>
+            <div id="kpiExitValue" class="mono text-2xl font-bold text-cyan-300 mt-2 print-text-dark">₹1,590</div>
+            <div id="kpiExitUpside" class="mono text-xs text-slate-400 mt-1">+7.1% vs CMP</div>
+          </div>
+
+          <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-4 print-card">
+            <div class="text-xs text-slate-400 font-medium">Enterprise Value</div>
+            <div id="kpiEV" class="mono text-2xl font-bold text-white mt-2 print-text-dark">₹1,24,700 Cr</div>
+            <div id="kpiTvShare" class="mono text-xs text-slate-400 mt-1">Terminal Value: 78.4% of EV</div>
+          </div>
+
+          <!-- Reverse DCF KPI Card -->
+          <div class="bg-gradient-to-br from-slate-900 to-cyan-950/40 border border-cyan-500/30 rounded-xl p-4 print-card">
+            <div class="flex items-center justify-between">
+              <span class="text-xs text-cyan-300 font-semibold">Reverse DCF</span>
+              <span class="text-[10px] text-slate-400">Market Implied</span>
+            </div>
+            <div id="kpiReverseCagr" class="mono text-2xl font-bold text-white mt-2 print-text-dark">9.2%</div>
+            <div id="kpiReverseNote" class="text-[11px] text-slate-300 mt-1">Implied 5Y Rev CAGR at CMP</div>
+          </div>
+        </div>
+
+        <!-- Charts Row: FCFF Projections & Football Field -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-4 print-card">
+            <div class="flex items-center justify-between mb-3">
+              <h3 class="text-sm font-bold text-white print-text-dark">5-Year Revenue &amp; FCFF Forecast</h3>
+              <span class="text-[11px] text-slate-400">₹ Crores</span>
+            </div>
+            <div class="h-60">
+              <canvas id="fcffChart"></canvas>
+            </div>
+          </div>
+
+          <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-4 print-card">
+            <div class="flex items-center justify-between mb-3">
+              <h3 class="text-sm font-bold text-white print-text-dark">Valuation Football Field</h3>
+              <span class="text-[11px] text-slate-400">Share Price (₹) vs CMP</span>
+            </div>
+            <div class="h-60">
+              <canvas id="footballChart"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <!-- 5-Year Projected FCFF Table -->
+        <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-4 print-card">
+          <div class="flex items-center justify-between mb-3">
+            <h3 class="text-sm font-bold text-white print-text-dark">5-Year Unlevered Free Cash Flow (FCFF) Schedule</h3>
+            <span class="text-xs text-slate-400">All figures in ₹ Crores</span>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-xs text-right border-collapse">
+              <thead>
+                <tr class="border-b border-slate-800 text-slate-400">
+                  <th class="text-left py-2 pr-4 font-semibold">Line Item</th>
+                  <th class="py-2 px-3 font-semibold">Year 1</th>
+                  <th class="py-2 px-3 font-semibold">Year 2</th>
+                  <th class="py-2 px-3 font-semibold">Year 3</th>
+                  <th class="py-2 px-3 font-semibold">Year 4</th>
+                  <th class="py-2 px-3 font-semibold">Year 5</th>
+                </tr>
+              </thead>
+              <tbody id="fcffTableBody" class="mono divide-y divide-slate-800/60"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- 5x5 Sensitivity Heatmap -->
+        <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-4 print-card">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div>
+              <h3 class="text-sm font-bold text-white print-text-dark">Sensitivity Matrix: WACC vs. Terminal Growth Rate</h3>
+              <p class="text-xs text-slate-400">Implied Share Price (₹) — Green indicates upside vs. CMP, Red indicates downside</p>
+            </div>
+            <span id="heatmapCmpRef" class="mono text-xs px-2.5 py-1 rounded bg-slate-800 text-slate-300 border border-slate-700">CMP: ₹1,485</span>
+          </div>
+          <div class="overflow-x-auto">
+            <table id="sensitivityTable" class="w-full text-xs text-center border-collapse mono"></table>
+          </div>
+        </div>
+
+      </main>
+    </div>
+
+    <!-- Footer -->
+    <footer class="border-t border-slate-800/80 pt-4 pb-6 text-center text-xs text-slate-500">
+      Built for educational &amp; equity research analysis · Figures in INR (₹ Crores) unless stated otherwise. Not investment advice.
+    </footer>
+  </div>
+
+  <!-- CAPM WACC Builder Modal -->
+  <div id="waccModal" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 no-print">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-lg w-full p-5 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+        <div>
+          <h3 class="text-base font-bold text-white">Interactive CAPM WACC Builder</h3>
+          <p class="text-xs text-slate-400">India 10Y G-Sec Benchmark + Live Stock Beta</p>
+        </div>
+        <button id="btnCloseWacc" class="text-slate-400 hover:text-white text-xl leading-none">&times;</button>
+      </div>
+
+      <div class="grid grid-cols-2 gap-3 text-xs">
+        <div>
+          <label class="block text-slate-400 mb-1">Risk-Free Rate (10Y G-Sec %)</label>
+          <input id="capmRf" type="number" step="0.05" value="6.85" class="mono w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white" />
+        </div>
+        <div>
+          <label class="block text-slate-400 mb-1">Stock Beta (β)</label>
+          <input id="capmBeta" type="number" step="0.05" value="0.62" class="mono w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white" />
+        </div>
+        <div>
+          <label class="block text-slate-400 mb-1">India Equity Risk Premium (%)</label>
+          <input id="capmErp" type="number" step="0.1" value="6.50" class="mono w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white" />
+        </div>
+        <div>
+          <label class="block text-slate-400 mb-1">Pre-Tax Cost of Debt (%)</label>
+          <input id="capmKd" type="number" step="0.1" value="8.20" class="mono w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white" />
+        </div>
+        <div>
+          <label class="block text-slate-400 mb-1">Corporate Tax Rate (%)</label>
+          <input id="capmTax" type="number" step="0.2" value="25.2" class="mono w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white" />
+        </div>
+        <div>
+          <label class="block text-slate-400 mb-1">Debt Weight (D / (D+E) %)</label>
+          <input id="capmDebtWeight" type="number" step="0.5" value="1.0" class="mono w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white" />
+        </div>
+      </div>
+
+      <div class="bg-slate-950 border border-slate-800 rounded-xl p-3.5 grid grid-cols-3 gap-2 text-center">
+        <div>
+          <div class="text-[11px] text-slate-400">Cost of Equity (Ke)</div>
+          <div id="outKe" class="mono text-sm font-bold text-slate-200 mt-0.5">10.88%</div>
+        </div>
+        <div>
+          <div class="text-[11px] text-slate-400">After-Tax Kd</div>
+          <div id="outKdAfter" class="mono text-sm font-bold text-slate-200 mt-0.5">6.13%</div>
+        </div>
+        <div>
+          <div class="text-[11px] text-cyan-400 font-semibold">Calculated WACC</div>
+          <div id="outWaccCalc" class="mono text-base font-bold text-cyan-300 mt-0.5">10.83%</div>
+        </div>
+      </div>
+
+      <div class="flex justify-end gap-2 pt-1">
+        <button id="btnCancelWacc" class="px-3.5 py-2 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-300">Cancel</button>
+        <button id="btnApplyWacc" class="px-4 py-2 rounded-lg text-xs font-semibold bg-cyan-600 hover:bg-cyan-500 text-white">Apply WACC to Model</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="hidden fixed bottom-5 right-5 z-50 bg-slate-800 border border-cyan-500/40 text-cyan-200 text-xs font-medium px-4 py-2.5 rounded-lg shadow-xl"></div>
+
+  <script>
+    // Built-in Fallback Dataset (used until stocks_data.json is generated/loaded)
+    const FALLBACK_STOCKS = [
+      {
+        ticker: "CIPLA.NS", name: "Cipla Ltd.", sector: "Healthcare",
+        price: 1485.0, change: 14.2, changePct: 0.97, low52: 1310, high52: 1702,
+        mcap: 119920, pe: 26.4, beta: 0.62,
+        revenue: 26500, ebitMargin: 22.0, cash: 8450, debt: 560, shares: 80.76,
+        revGrowth: 11.5, daPct: 4.2, capexPct: 5.5, nwcPct: 10.0, wacc: 11.2, termGrowth: 5.0, exitMultiple: 16.5
+      },
+      {
+        ticker: "TCS.NS", name: "Tata Consultancy Services", sector: "Technology",
+        price: 4120.0, change: 28.5, changePct: 0.70, low52: 3591, high52: 4592,
+        mcap: 1490600, pe: 30.8, beta: 0.58,
+        revenue: 248000, ebitMargin: 24.6, cash: 46500, debt: 8020, shares: 361.81,
+        revGrowth: 9.5, daPct: 2.1, capexPct: 1.8, nwcPct: 6.0, wacc: 10.8, termGrowth: 5.0, exitMultiple: 21.0
+      },
+      {
+        ticker: "RELIANCE.NS", name: "Reliance Industries Ltd.", sector: "Energy & Conglomerate",
+        price: 1275.0, change: -8.4, changePct: -0.65, low52: 1193, high52: 1608,
+        mcap: 1725400, pe: 24.9, beta: 1.05,
+        revenue: 935000, ebitMargin: 12.2, cash: 192000, debt: 324000, shares: 1353.2,
+        revGrowth: 10.5, daPct: 5.4, capexPct: 11.0, nwcPct: 5.0, wacc: 11.5, termGrowth: 5.0, exitMultiple: 11.5
+      },
+      {
+        ticker: "SUNPHARMA.NS", name: "Sun Pharmaceutical Inds.", sector: "Healthcare",
+        price: 1810.0, change: 19.6, changePct: 1.09, low52: 1208, high52: 1960,
+        mcap: 434270, pe: 39.2, beta: 0.55,
+        revenue: 49800, ebitMargin: 24.0, cash: 21500, debt: 3200, shares: 239.93,
+        revGrowth: 12.0, daPct: 5.1, capexPct: 5.0, nwcPct: 9.0, wacc: 10.9, termGrowth: 5.0, exitMultiple: 22.0
+      },
+      {
+        ticker: "ITC.NS", name: "ITC Ltd.", sector: "Consumer Defensive",
+        price: 472.0, change: 3.1, changePct: 0.66, low52: 399, high52: 528,
+        mcap: 590400, pe: 28.5, beta: 0.68,
+        revenue: 73500, ebitMargin: 34.5, cash: 28900, debt: 310, shares: 1250.8,
+        revGrowth: 8.5, daPct: 2.5, capexPct: 4.0, nwcPct: 5.0, wacc: 10.6, termGrowth: 4.8, exitMultiple: 19.5
+      },
+      {
+        ticker: "HDFCBANK.NS", name: "HDFC Bank Ltd.", sector: "Financial Services",
+        price: 1740.0, change: 11.0, changePct: 0.64, low52: 1363, high52: 1880,
+        mcap: 1327500, pe: 19.8, beta: 1.12,
+        revenue: 285000, ebitMargin: 28.0, cash: 180000, debt: 650000, shares: 762.9,
+        revGrowth: 12.0, daPct: 1.2, capexPct: 1.5, nwcPct: 5.0, wacc: 12.0, termGrowth: 5.0, exitMultiple: 12.0
+      }
+    ];
+
+    let allStocks = [...FALLBACK_STOCKS];
+    let activeStock = { ...FALLBACK_STOCKS[0] };
+    let fcffChartInstance = null;
+    let footballChartInstance = null;
+    let lastModelResult = null;
+
+    // DOM Elements
+    const els = {
+      search: document.getElementById('stockSearch'),
+      dropdown: document.getElementById('searchDropdown'),
+      sectorWarning: document.getElementById('sectorWarningBanner'),
+      dataStatusText: document.getElementById('dataStatusText'),
+      snapName: document.getElementById('snapName'),
+      snapTicker: document.getElementById('snapTicker'),
+      snapSector: document.getElementById('snapSector'),
+      snapPrice: document.getElementById('snapPrice'),
+      snapChange: document.getElementById('snapChange'),
+      snapLow52: document.getElementById('snapLow52'),
+      snapHigh52: document.getElementById('snapHigh52'),
+      rangeFill: document.getElementById('rangeFill'),
+      snapMcap: document.getElementById('snapMcap'),
+      snapPE: document.getElementById('snapPE'),
+      snapBeta: document.getElementById('snapBeta'),
+      // Inputs
+      revGrowth: document.getElementById('revGrowth'),
+      ebitMargin: document.getElementById('ebitMargin'),
+      taxRate: document.getElementById('taxRate'),
+      daPct: document.getElementById('daPct'),
+      capexPct: document.getElementById('capexPct'),
+      nwcPct: document.getElementById('nwcPct'),
+      wacc: document.getElementById('wacc'),
+      termGrowth: document.getElementById('termGrowth'),
+      exitMultiple: document.getElementById('exitMultiple'),
+      baseRevenue: document.getElementById('baseRevenue'),
+      cmpInput: document.getElementById('cmpInput'),
+      cashInput: document.getElementById('cashInput'),
+      debtInput: document.getElementById('debtInput'),
+      sharesInput: document.getElementById('sharesInput'),
+      // Value labels
+      valRevGrowth: document.getElementById('valRevGrowth'),
+      valEbitMargin: document.getElementById('valEbitMargin'),
+      valTaxRate: document.getElementById('valTaxRate'),
+      valDaPct: document.getElementById('valDaPct'),
+      valCapexPct: document.getElementById('valCapexPct'),
+      valNwcPct: document.getElementById('valNwcPct'),
+      valWacc: document.getElementById('valWacc'),
+      valTermGrowth: document.getElementById('valTermGrowth'),
+      valExitMultiple: document.getElementById('valExitMultiple'),
+      // KPIs
+      verdictBadge: document.getElementById('verdictBadge'),
+      kpiIntrinsic: document.getElementById('kpiIntrinsic'),
+      kpiUpside: document.getElementById('kpiUpside'),
+      kpiExitValue: document.getElementById('kpiExitValue'),
+      kpiExitUpside: document.getElementById('kpiExitUpside'),
+      kpiEV: document.getElementById('kpiEV'),
+      kpiTvShare: document.getElementById('kpiTvShare'),
+      kpiReverseCagr: document.getElementById('kpiReverseCagr'),
+      kpiReverseNote: document.getElementById('kpiReverseNote'),
+      fcffTableBody: document.getElementById('fcffTableBody'),
+      sensitivityTable: document.getElementById('sensitivityTable'),
+      heatmapCmpRef: document.getElementById('heatmapCmpRef'),
+      // WACC Modal
+      waccModal: document.getElementById('waccModal'),
+      capmRf: document.getElementById('capmRf'),
+      capmBeta: document.getElementById('capmBeta'),
+      capmErp: document.getElementById('capmErp'),
+      capmKd: document.getElementById('capmKd'),
+      capmTax: document.getElementById('capmTax'),
+      capmDebtWeight: document.getElementById('capmDebtWeight'),
+      outKe: document.getElementById('outKe'),
+      outKdAfter: document.getElementById('outKdAfter'),
+      outWaccCalc: document.getElementById('outWaccCalc'),
+      toast: document.getElementById('toast')
+    };
+
+    const fmtINR = (val, decimals = 0) => {
+      if (!isFinite(val)) return '—';
+      return '₹' + Number(val).toLocaleString('en-IN', {
+        minimumFractionDigits: decimals,
+        maximumFractionDigits: decimals
+      });
+    };
+
+    const showToast = (msg) => {
+      els.toast.textContent = msg;
+      els.toast.classList.remove('hidden');
+      setTimeout(() => els.toast.classList.add('hidden'), 2600);
+    };
+
+    // Core DCF Calculation Function (pure so it can be reused by Reverse DCF & Sensitivity)
+    function computeDCF(params) {
+      const {
+        baseRev, revGrowthPct, ebitMarginPct, taxRatePct,
+        daPct, capexPct, nwcPct, waccPct, termGrowthPct,
+        exitMultiple, cash, debt, shares
+      } = params;
+
+      const g = revGrowthPct / 100;
+      const m = ebitMarginPct / 100;
+      const t = taxRatePct / 100;
+      const daR = daPct / 100;
+      const capexR = capexPct / 100;
+      const nwcR = nwcPct / 100;
+      const wacc = Math.max(waccPct / 100, (termGrowthPct / 100) + 0.005);
+      const tg = termGrowthPct / 100;
+
+      const years = [];
+      let prevRev = baseRev;
+      let pvFcffSum = 0;
+
+      for (let yr = 1; yr <= 5; yr++) {
+        const rev = prevRev * (1 + g);
+        const revDelta = rev - prevRev;
+        const ebit = rev * m;
+        const nopat = ebit * (1 - t);
+        const da = rev * daR;
+        const ebitda = ebit + da;
+        const capex = rev * capexR;
+        const nwcChange = revDelta * nwcR;
+        const fcff = nopat + da - capex - nwcChange;
+        const df = 1 / Math.pow(1 + wacc, yr);
+        const pvFcff = fcff * df;
+        pvFcffSum += pvFcff;
+
+        years.push({ yr, rev, ebit, nopat, da, ebitda, capex, nwcChange, fcff, df, pvFcff });
+        prevRev = rev;
+      }
+
+      const yr5 = years[4];
+      // Gordon Growth Terminal Value
+      const tvGordon = (yr5.fcff * (1 + tg)) / (wacc - tg);
+      const pvTvGordon = tvGordon / Math.pow(1 + wacc, 5);
+      const evGordon = pvFcffSum + pvTvGordon;
+      const eqGordon = evGordon + cash - debt;
+      const priceGordon = shares > 0 ? eqGordon / shares : 0;
+
+      // Exit EV/EBITDA Terminal Value
+      const tvExit = yr5.ebitda * exitMultiple;
+      const pvTvExit = tvExit / Math.pow(1 + wacc, 5);
+      const evExit = pvFcffSum + pvTvExit;
+      const eqExit = evExit + cash - debt;
+      const priceExit = shares > 0 ? eqExit / shares : 0;
+
+      const tvSharePct = evGordon > 0 ? (pvTvGordon / evGordon) * 100 : 0;
+
+      return {
+        years, pvFcffSum, tvGordon, pvTvGordon, evGordon, eqGordon, priceGordon,
+        tvExit, pvTvExit, evExit, eqExit, priceExit, tvSharePct
+      };
+    }
+
+    // Binary Search Reverse DCF: Find 5Y Rev CAGR that matches CMP
+    function solveReverseDCF(params, targetPrice) {
+      if (targetPrice <= 0 || params.shares <= 0) return null;
+      let low = -15.0;
+      let high = 60.0;
+      for (let i = 0; i < 45; i++) {
+        const mid = (low + high) / 2;
+        const res = computeDCF({ ...params, revGrowthPct: mid });
+        if (res.priceGordon < targetPrice) low = mid;
+        else high = mid;
+      }
+      return (low + high) / 2;
+    }
+
+    function readInputs() {
+      let waccVal = parseFloat(els.wacc.value);
+      let tgVal = parseFloat(els.termGrowth.value);
+      if (waccVal < tgVal + 0.5) {
+        waccVal = Number((tgVal + 0.5).toFixed(1));
+        els.wacc.value = waccVal;
+      }
+      return {
+        baseRev: Math.max(1, parseFloat(els.baseRevenue.value) || 0),
+        revGrowthPct: parseFloat(els.revGrowth.value),
+        ebitMarginPct: parseFloat(els.ebitMargin.value),
+        taxRatePct: parseFloat(els.taxRate.value),
+        daPct: parseFloat(els.daPct.value),
+        capexPct: parseFloat(els.capexPct.value),
+        nwcPct: parseFloat(els.nwcPct.value),
+        waccPct: waccVal,
+        termGrowthPct: tgVal,
+        exitMultiple: parseFloat(els.exitMultiple.value),
+        cash: parseFloat(els.cashInput.value) || 0,
+        debt: parseFloat(els.debtInput.value) || 0,
+        shares: Math.max(0.01, parseFloat(els.sharesInput.value) || 1),
+        cmp: Math.max(0.1, parseFloat(els.cmpInput.value) || 1)
+      };
+    }
+
+    function updateModel() {
+      const p = readInputs();
+
+      // Update slider readouts
+      els.valRevGrowth.textContent = p.revGrowthPct.toFixed(1) + '%';
+      els.valEbitMargin.textContent = p.ebitMarginPct.toFixed(1) + '%';
+      els.valTaxRate.textContent = p.taxRatePct.toFixed(1) + '%';
+      els.valDaPct.textContent = p.daPct.toFixed(1) + '%';
+      els.valCapexPct.textContent = p.capexPct.toFixed(1) + '%';
+      els.valNwcPct.textContent = p.nwcPct.toFixed(1) + '%';
+      els.valWacc.textContent = p.waccPct.toFixed(1) + '%';
+      els.valTermGrowth.textContent = p.termGrowthPct.toFixed(1) + '%';
+      els.valExitMultiple.textContent = p.exitMultiple.toFixed(1) + 'x';
+
+      const res = computeDCF(p);
+      lastModelResult = { params: p, res };
+
+      // Upside & Verdict
+      const upside = ((res.priceGordon - p.cmp) / p.cmp) * 100;
+      const exitUpside = ((res.priceExit - p.cmp) / p.cmp) * 100;
+
+      els.kpiIntrinsic.textContent = fmtINR(res.priceGordon, 0);
+      els.kpiUpside.textContent = `${upside >= 0 ? '+' : ''}${upside.toFixed(1)}% vs CMP`;
+      els.kpiUpside.className = `mono text-xs font-semibold mt-1 ${upside >= 0 ? 'text-emerald-400' : 'text-rose-400'}`;
+
+      if (upside >= 10) {
+        els.verdictBadge.textContent = 'UNDERVALUED';
+        els.verdictBadge.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30';
+      } else if (upside <= -10) {
+        els.verdictBadge.textContent = 'OVERVALUED';
+        els.verdictBadge.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-400 border border-rose-500/30';
+      } else {
+        els.verdictBadge.textContent = 'FAIRLY VALUED';
+        els.verdictBadge.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30';
+      }
+
+      els.kpiExitValue.textContent = fmtINR(res.priceExit, 0);
+      els.kpiExitUpside.textContent = `${exitUpside >= 0 ? '+' : ''}${exitUpside.toFixed(1)}% vs CMP`;
+      els.kpiEV.textContent = `${fmtINR(res.evGordon, 0)} Cr`;
+      els.kpiTvShare.textContent = `Terminal Value: ${res.tvSharePct.toFixed(1)}% of EV`;
+
+      // Reverse DCF
+      const impliedCagr = solveReverseDCF(p, p.cmp);
+      if (impliedCagr !== null) {
+        els.kpiReverseCagr.textContent = impliedCagr.toFixed(1) + '%';
+        const diff = p.revGrowthPct - impliedCagr;
+        els.kpiReverseNote.textContent = diff >= 0
+          ? `Your forecast is +${diff.toFixed(1)}% above market`
+          : `Market expects +${Math.abs(diff).toFixed(1)}% faster growth`;
+      }
+
+      renderTable(res.years);
+      renderHeatmap(p);
+      renderCharts(p, res);
+    }
+
+    function renderTable(years) {
+      const rows = [
+        { label: 'Revenue', key: 'rev', bold: true },
+        { label: 'EBIT (Operating Profit)', key: 'ebit' },
+        { label: 'NOPAT (EBIT × (1 - t))', key: 'nopat' },
+        { label: '(+) Depreciation & Amort.', key: 'da' },
+        { label: '(-) Capital Expenditure', key: 'capex', neg: true },
+        { label: '(-) Change in NWC', key: 'nwcChange', neg: true },
+        { label: 'Unlevered FCFF', key: 'fcff', highlight: true },
+        { label: 'PV of FCFF', key: 'pvFcff', cyan: true }
+      ];
+
+      els.fcffTableBody.innerHTML = rows.map(r => {
+        const trClass = r.highlight
+          ? 'bg-slate-800/50 text-white font-bold'
+          : r.cyan
+          ? 'text-cyan-300 font-semibold'
+          : r.bold
+          ? 'text-slate-100 font-semibold'
+          : 'text-slate-300';
+        const cells = years.map(y => {
+          const val = y[r.key];
+          return `<td class="py-2 px-3">${Math.round(val).toLocaleString('en-IN')}</td>`;
+        }).join('');
+        return `<tr class="${trClass}"><td class="text-left py-2 pr-4 font-sans">${r.label}</td>${cells}</tr>`;
+      }).join('');
+    }
+
+    function renderHeatmap(p) {
+      els.heatmapCmpRef.textContent = `CMP: ${fmtINR(p.cmp, 0)}`;
+      const waccSteps = [-1.0, -0.5, 0, 0.5, 1.0].map(d => Number((p.waccPct + d).toFixed(1)));
+      const tgSteps = [-1.0, -0.5, 0, 0.5, 1.0].map(d => Number((p.termGrowthPct + d).toFixed(1)));
+
+      let html = `<thead><tr class="border-b border-slate-800 text-slate-400">
+        <th class="py-2 px-2 text-left">WACC \\ Term g</th>
+        ${tgSteps.map(g => `<th class="py-2 px-2">${g.toFixed(1)}%</th>`).join('')}
+      </tr></thead><tbody>`;
+
+      waccSteps.forEach((w, rIdx) => {
+        html += `<tr class="border-b border-slate-800/50"><td class="py-2 px-2 text-left text-slate-300 font-semibold">${w.toFixed(1)}%</td>`;
+        tgSteps.forEach((g, cIdx) => {
+          if (w <= g + 0.3) {
+            html += `<td class="py-2 px-2 bg-slate-950 text-slate-600">N/A</td>`;
+            return;
+          }
+          const cellRes = computeDCF({ ...p, waccPct: w, termGrowthPct: g });
+          const price = cellRes.priceGordon;
+          const diffPct = ((price - p.cmp) / p.cmp) * 100;
+
+          let bg = 'bg-slate-800/60 text-slate-200';
+          if (diffPct >= 15) bg = 'bg-emerald-500/25 text-emerald-300';
+          else if (diffPct >= 5) bg = 'bg-emerald-500/15 text-emerald-200';
+          else if (diffPct <= -15) bg = 'bg-rose-500/25 text-rose-300';
+          else if (diffPct <= -5) bg = 'bg-rose-500/15 text-rose-200';
+
+          const ring = (rIdx === 2 && cIdx === 2) ? 'ring-2 ring-cyan-400 font-bold' : '';
+          html += `<td class="py-2 px-2 rounded ${bg} ${ring}">${fmtINR(price, 0)}</td>`;
+        });
+        html += `</tr>`;
+      });
+      html += `</tbody>`;
+      els.sensitivityTable.innerHTML = html;
+    }
+
+    function renderCharts(p, res) {
+      // 1. FCFF & Revenue Chart
+      const labels = res.years.map(y => `Year ${y.yr}`);
+      const revData = res.years.map(y => Math.round(y.rev));
+      const fcffData = res.years.map(y => Math.round(y.fcff));
+
+      if (fcffChartInstance) fcffChartInstance.destroy();
+      fcffChartInstance = new Chart(document.getElementById('fcffChart'), {
+        type: 'bar',
+        data: {
+          labels,
+          datasets: [
+            {
+              label: 'Revenue (₹ Cr)',
+              data: revData,
+              backgroundColor: 'rgba(59, 130, 246, 0.35)',
+              borderColor: '#3B82F6',
+              borderWidth: 1.5,
+              borderRadius: 6,
+              yAxisID: 'y'
+            },
+            {
+              label: 'Unlevered FCFF (₹ Cr)',
+              data: fcffData,
+              type: 'line',
+              borderColor: '#06B6D4',
+              backgroundColor: '#06B6D4',
+              borderWidth: 2.5,
+              tension: 0.3,
+              pointRadius: 4,
+              yAxisID: 'y1'
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { labels: { color: '#CBD5E1', font: { size: 11 } } } },
+          scales: {
+            x: { ticks: { color: '#94A3B8' }, grid: { color: 'rgba(51,65,85,0.25)' } },
+            y: { position: 'left', ticks: { color: '#94A3B8' }, grid: { color: 'rgba(51,65,85,0.25)' } },
+            y1: { position: 'right', ticks: { color: '#22D3EE' }, grid: { drawOnChartArea: false } }
+          }
+        }
+      });
+
+      // 2. Football Field Valuation Chart
+      const bearDcf = computeDCF({ ...p, revGrowthPct: p.revGrowthPct - 2.5, waccPct: p.waccPct + 0.8 }).priceGordon;
+      const bullDcf = computeDCF({ ...p, revGrowthPct: p.revGrowthPct + 2.5, waccPct: Math.max(p.termGrowthPct + 0.6, p.waccPct - 0.8) }).priceGordon;
+      const lowExit = computeDCF({ ...p, exitMultiple: Math.max(4, p.exitMultiple - 2.5) }).priceExit;
+      const highExit = computeDCF({ ...p, exitMultiple: p.exitMultiple + 2.5 }).priceExit;
+      const low52 = activeStock.low52 || Math.round(p.cmp * 0.82);
+      const high52 = activeStock.high52 || Math.round(p.cmp * 1.18);
+
+      const cmpLinePlugin = {
+        id: 'cmpLine',
+        afterDatasetsDraw(chart) {
+          const { ctx, chartArea: { top, bottom }, scales: { x } } = chart;
+          const xPos = x.getPixelForValue(p.cmp);
+          if (xPos < chart.chartArea.left || xPos > chart.chartArea.right) return;
+          ctx.save();
+          ctx.beginPath();
+          ctx.setLineDash([5, 4]);
+          ctx.strokeStyle = '#F59E0B';
+          ctx.lineWidth = 2;
+          ctx.moveTo(xPos, top);
+          ctx.lineTo(xPos, bottom);
+          ctx.stroke();
+          ctx.fillStyle = '#F59E0B';
+          ctx.font = '600 10px JetBrains Mono';
+          ctx.fillText(`CMP ${fmtINR(p.cmp, 0)}`, xPos + 4, top + 12);
+          ctx.restore();
+        }
+      };
+
+      if (footballChartInstance) footballChartInstance.destroy();
+      footballChartInstance = new Chart(document.getElementById('footballChart'), {
+        type: 'bar',
+        data: {
+          labels: ['DCF (Bear–Bull)', 'EV/EBITDA Exit', '52-Week Range'],
+          datasets: [{
+            label: 'Valuation Range (₹)',
+            data: [
+              [Math.max(0, Math.round(Math.min(bearDcf, bullDcf))), Math.round(Math.max(bearDcf, bullDcf))],
+              [Math.max(0, Math.round(Math.min(lowExit, highExit))), Math.round(Math.max(lowExit, highExit))],
+              [Math.round(low52), Math.round(high52)]
+            ],
+            backgroundColor: [
+              'rgba(6, 182, 212, 0.55)',
+              'rgba(59, 130, 246, 0.55)',
+              'rgba(148, 163, 184, 0.45)'
+            ],
+            borderColor: ['#06B6D4', '#3B82F6', '#94A3B8'],
+            borderWidth: 1.5,
+            borderRadius: 6,
+            borderSkipped: false,
+            barThickness: 26
+          }]
+        },
+        options: {
+          indexAxis: 'y',
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              callbacks: {
+                label: (ctx) => `Range: ${fmtINR(ctx.raw[0])} – ${fmtINR(ctx.raw[1])}`
+              }
+            }
+          },
+          scales: {
+            x: { ticks: { color: '#94A3B8' }, grid: { color: 'rgba(51,65,85,0.25)' } },
+            y: { ticks: { color: '#E2E8F0', font: { size: 11, weight: '600' } }, grid: { display: false } }
+          }
+        },
+        plugins: [cmpLinePlugin]
+      });
+    }
+
+    function loadStock(stock, skipUrlReset = false) {
+      activeStock = { ...stock };
+
+      // Header Snapshot
+      els.snapName.textContent = stock.name || stock.ticker;
+      els.snapTicker.textContent = stock.ticker;
+      els.snapSector.textContent = stock.sector || 'Equities';
+      els.snapPrice.textContent = fmtINR(stock.price, 2);
+
+      const chg = stock.change || 0;
+      const chgPct = stock.changePct || 0;
+      els.snapChange.textContent = `${chg >= 0 ? '+' : ''}${fmtINR(chg, 2)} (${chgPct >= 0 ? '+' : ''}${chgPct.toFixed(2)}%)`;
+      els.snapChange.className = `mono text-sm font-semibold ${chg >= 0 ? 'text-emerald-400' : 'text-rose-400'}`;
+
+      els.snapLow52.textContent = fmtINR(stock.low52 || stock.price * 0.85, 0);
+      els.snapHigh52.textContent = fmtINR(stock.high52 || stock.price * 1.15, 0);
+      const pos = stock.high52 > stock.low52
+        ? Math.min(100, Math.max(0, ((stock.price - stock.low52) / (stock.high52 - stock.low52)) * 100))
+        : 50;
+      els.rangeFill.style.width = `${pos}%`;
+
+      els.snapMcap.textContent = stock.mcap ? `${fmtINR(stock.mcap, 0)} Cr` : '—';
+      els.snapPE.textContent = stock.pe ? `${Number(stock.pe).toFixed(1)}x` : '—';
+      els.snapBeta.textContent = stock.beta ? Number(stock.beta).toFixed(2) : '1.00';
+
+      // Sector Guardrail Check
+      const sec = (stock.sector || '').toLowerCase();
+      if (sec.includes('financial') || sec.includes('bank') || sec.includes('insurance') || sec.includes('nbfc')) {
+        els.sectorWarning.classList.remove('hidden');
+      } else {
+        els.sectorWarning.classList.add('hidden');
+      }
+
+      // Populate Inputs
+      els.baseRevenue.value = Math.round(stock.revenue || 25000);
+      els.cmpInput.value = Number(stock.price || 1000).toFixed(2);
+      els.cashInput.value = Math.round(stock.cash || 2000);
+      els.debtInput.value = Math.round(stock.debt || 1000);
+      els.sharesInput.value = Number(stock.shares || 50).toFixed(2);
+
+      els.revGrowth.value = stock.revGrowth ?? 11.0;
+      els.ebitMargin.value = Math.min(55, Math.max(2, Number((stock.ebitMargin ?? 18.0).toFixed(1))));
+      els.daPct.value = stock.daPct ?? 4.0;
+      els.capexPct.value = stock.capexPct ?? 5.5;
+      els.nwcPct.value = stock.nwcPct ?? 8.0;
+      els.wacc.value = stock.wacc ?? 11.2;
+      els.termGrowth.value = stock.termGrowth ?? 5.0;
+      els.exitMultiple.value = stock.exitMultiple ?? 16.0;
+
+      // Sync WACC Builder defaults
+      els.capmBeta.value = Number(stock.beta || 1.0).toFixed(2);
+      const totalCap = (stock.mcap || 100000) + (stock.debt || 0);
+      const dWeight = totalCap > 0 ? ((stock.debt || 0) / totalCap) * 100 : 5;
+      els.capmDebtWeight.value = dWeight.toFixed(1);
+      updateWaccPreview();
+
+      // Highlight Quick Chips
+      document.querySelectorAll('.quick-chip').forEach(btn => {
+        if (btn.dataset.ticker === stock.ticker) {
+          btn.className = 'quick-chip px-2.5 py-1 rounded-md text-xs font-medium bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 hover:bg-cyan-500/25 transition';
+        } else {
+          btn.className = 'quick-chip px-2.5 py-1 rounded-md text-xs font-medium bg-slate-800 text-slate-300 border border-slate-700 hover:bg-slate-700 transition';
+        }
+      });
+
+      if (!skipUrlReset) {
+        window.history.replaceState({}, '', window.location.pathname);
+      }
+      updateModel();
+    }
+
+    // Scenario Presets (Bear / Base / Bull relative to active stock)
+    document.querySelectorAll('.scenario-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.scenario-btn').forEach(b => {
+          b.className = 'scenario-btn px-2.5 py-1 rounded-md text-xs font-semibold text-slate-400 hover:text-white transition';
+        });
+        btn.className = 'scenario-btn px-2.5 py-1 rounded-md text-xs font-semibold bg-cyan-600 text-white transition';
+
+        const baseG = activeStock.revGrowth ?? 11.0;
+        const baseM = activeStock.ebitMargin ?? 18.0;
+        const baseW = activeStock.wacc ?? 11.2;
+        const c = btn.dataset.case;
+
+        if (c === 'bear') {
+          els.revGrowth.value = Math.max(-5, baseG - 3.5).toFixed(1);
+          els.ebitMargin.value = Math.max(2, baseM - 2.5).toFixed(1);
+          els.wacc.value = Math.min(20, baseW + 1.0).toFixed(1);
+          els.termGrowth.value = '4.0';
+        } else if (c === 'bull') {
+          els.revGrowth.value = Math.min(35, baseG + 3.5).toFixed(1);
+          els.ebitMargin.value = Math.min(55, baseM + 2.0).toFixed(1);
+          els.wacc.value = Math.max(7.5, baseW - 0.8).toFixed(1);
+          els.termGrowth.value = '5.5';
+        } else {
+          els.revGrowth.value = baseG.toFixed(1);
+          els.ebitMargin.value = baseM.toFixed(1);
+          els.wacc.value = baseW.toFixed(1);
+          els.termGrowth.value = (activeStock.termGrowth ?? 5.0).toFixed(1);
+        }
+        updateModel();
+      });
+    });
+
+    // Search Autocomplete
+    els.search.addEventListener('input', () => {
+      const q = els.search.value.trim().toLowerCase();
+      if (!q) { els.dropdown.classList.add('hidden'); return; }
+      const matches = allStocks.filter(s =>
+        s.ticker.toLowerCase().includes(q) || (s.name && s.name.toLowerCase().includes(q))
+      ).slice(0, 12);
+
+      if (matches.length === 0) {
+        els.dropdown.innerHTML = `<div class="px-3 py-2 text-xs text-slate-400">No Nifty 50 match. Click "+ Custom Stock Mode" to enter manually.</div>`;
+      } else {
+        els.dropdown.innerHTML = matches.map(s => `
+          <button class="w-full text-left px-3 py-2 hover:bg-slate-800 flex items-center justify-between border-b border-slate-800/60 last:border-0" data-pick="${s.ticker}">
+            <div>
+              <div class="text-xs font-semibold text-white">${s.name}</div>
+              <div class="text-[11px] text-slate-400 mono">${s.ticker} · ${s.sector || 'NSE'}</div>
+            </div>
+            <div class="mono text-xs font-semibold text-cyan-300">${fmtINR(s.price, 1)}</div>
+          </button>
+        `).join('');
+      }
+      els.dropdown.classList.remove('hidden');
+    });
+
+    els.dropdown.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-pick]');
+      if (!btn) return;
+      const found = allStocks.find(s => s.ticker === btn.dataset.pick);
+      if (found) {
+        loadStock(found);
+        els.search.value = '';
+        els.dropdown.classList.add('hidden');
+      }
+    });
+
+    document.addEventListener('click', (e) => {
+      if (!els.search.contains(e.target) && !els.dropdown.contains(e.target)) {
+        els.dropdown.classList.add('hidden');
+      }
+    });
+
+    // Quick Chips
+    document.querySelectorAll('.quick-chip').forEach(chip => {
+      chip.addEventListener('click', () => {
+        const found = allStocks.find(s => s.ticker === chip.dataset.ticker);
+        if (found) loadStock(found);
+      });
+    });
+
+    // Custom Stock Mode
+    document.getElementById('btnCustomMode').addEventListener('click', () => {
+      const customTicker = prompt('Enter custom company name or ticker (e.g., ZOMATO.NS, TRENT.NS):', 'CUSTOM.NS');
+      if (!customTicker) return;
+      loadStock({
+        ticker: customTicker.toUpperCase(),
+        name: customTicker.toUpperCase(),
+        sector: 'Custom Valuation',
+        price: 500, change: 0, changePct: 0, low52: 400, high52: 600,
+        mcap: 25000, pe: 25, beta: 1.0,
+        revenue: 5000, ebitMargin: 18.0, cash: 500, debt: 200, shares: 50.0,
+        revGrowth: 12.0, daPct: 4.0, capexPct: 5.0, nwcPct: 8.0, wacc: 11.5, termGrowth: 5.0, exitMultiple: 15.0
+      });
+      showToast('Custom Stock Mode active — edit financials in the left panel.');
+    });
+
+    // Bind all inputs
+    [
+      els.revGrowth, els.ebitMargin, els.taxRate, els.daPct, els.capexPct,
+      els.nwcPct, els.wacc, els.termGrowth, els.exitMultiple,
+      els.baseRevenue, els.cmpInput, els.cashInput, els.debtInput, els.sharesInput
+    ].forEach(inp => inp.addEventListener('input', updateModel));
+
+    // CAPM WACC Modal Logic
+    function updateWaccPreview() {
+      const rf = parseFloat(els.capmRf.value) || 0;
+      const beta = parseFloat(els.capmBeta.value) || 0;
+      const erp = parseFloat(els.capmErp.value) || 0;
+      const kd = parseFloat(els.capmKd.value) || 0;
+      const tax = (parseFloat(els.capmTax.value) || 0) / 100;
+      const wd = Math.min(100, Math.max(0, parseFloat(els.capmDebtWeight.value) || 0)) / 100;
+      const we = 1 - wd;
+
+      const ke = rf + beta * erp;
+      const kdAfter = kd * (1 - tax);
+      const waccCalc = (we * ke) + (wd * kdAfter);
+
+      els.outKe.textContent = ke.toFixed(2) + '%';
+      els.outKdAfter.textContent = kdAfter.toFixed(2) + '%';
+      els.outWaccCalc.textContent = waccCalc.toFixed(2) + '%';
+      return waccCalc;
+    }
+
+    [els.capmRf, els.capmBeta, els.capmErp, els.capmKd, els.capmTax, els.capmDebtWeight]
+      .forEach(i => i.addEventListener('input', updateWaccPreview));
+
+    const openWacc = () => { updateWaccPreview(); els.waccModal.classList.remove('hidden'); };
+    const closeWacc = () => els.waccModal.classList.add('hidden');
+    document.getElementById('btnWaccModal').addEventListener('click', openWacc);
+    document.getElementById('btnOpenWaccInline').addEventListener('click', openWacc);
+    document.getElementById('btnCloseWacc').addEventListener('click', closeWacc);
+    document.getElementById('btnCancelWacc').addEventListener('click', closeWacc);
+    document.getElementById('btnApplyWacc').addEventListener('click', () => {
+      const w = updateWaccPreview();
+      els.wacc.value = Math.min(20, Math.max(7, Number(w.toFixed(1))));
+      updateModel();
+      closeWacc();
+      showToast(`Applied CAPM WACC of ${els.wacc.value}% to DCF model.`);
+    });
+
+    // Shareable Scenario Link
+    document.getElementById('btnShareLink').addEventListener('click', () => {
+      const p = readInputs();
+      const qs = new URLSearchParams({
+        t: activeStock.ticker,
+        g: p.revGrowthPct,
+        m: p.ebitMarginPct,
+        w: p.waccPct,
+        tg: p.termGrowthPct,
+        ex: p.exitMultiple
+      });
+      const url = `${window.location.origin}${window.location.pathname}?${qs.toString()}`;
+      navigator.clipboard.writeText(url).then(() => showToast('Scenario link copied to clipboard!'));
+    });
+
+    // Export CSV
+    document.getElementById('btnExportCsv').addEventListener('click', () => {
+      if (!lastModelResult) return;
+      const { params: p, res } = lastModelResult;
+      const lines = [
+        ['NSE DCF Valuation Summary', activeStock.name, activeStock.ticker],
+        ['Current Market Price (INR)', p.cmp],
+        ['Intrinsic Value - Perpetuity DCF (INR)', res.priceGordon.toFixed(2)],
+        ['Intrinsic Value - Exit Multiple (INR)', res.priceExit.toFixed(2)],
+        ['Enterprise Value (INR Cr)', res.evGordon.toFixed(2)],
+        ['WACC (%)', p.waccPct],
+        ['Terminal Growth (%)', p.termGrowthPct],
+        ['Revenue CAGR (%)', p.revGrowthPct],
+        [],
+        ['Line Item (INR Cr)', 'Year 1', 'Year 2', 'Year 3', 'Year 4', 'Year 5'],
+        ['Revenue', ...res.years.map(y => y.rev.toFixed(1))],
+        ['EBIT', ...res.years.map(y => y.ebit.toFixed(1))],
+        ['NOPAT', ...res.years.map(y => y.nopat.toFixed(1))],
+        ['D&A', ...res.years.map(y => y.da.toFixed(1))],
+        ['CapEx', ...res.years.map(y => y.capex.toFixed(1))],
+        ['Change in NWC', ...res.years.map(y => y.nwcChange.toFixed(1))],
+        ['Unlevered FCFF', ...res.years.map(y => y.fcff.toFixed(1))],
+        ['PV of FCFF', ...res.years.map(y => y.pvFcff.toFixed(1))]
+      ];
+      const csv = lines.map(row => row.join(',')).join('\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `${activeStock.ticker.replace('.NS', '')}_DCF_Valuation.csv`;
+      a.click();
+      showToast('CSV exported successfully.');
+    });
+
+    // Load stocks_data.json silently if present + parse URL scenario params
+    async function initApp() {
+      try {
+        const resp = await fetch('./stocks_data.json', { cache: 'no-store' });
+        if (resp.ok) {
+          const payload = await resp.json();
+          if (payload && Array.isArray(payload.stocks) && payload.stocks.length > 0) {
+            allStocks = payload.stocks;
+            const dateLabel = payload.last_updated ? payload.last_updated.split(' ')[0] : 'Updated';
+            els.dataStatusText.textContent = `NSE EOD · ${dateLabel}`;
+          }
+        }
+      } catch (err) {
+        // Silently keep built-in NSE Snapshot fallback
+      }
+
+      const urlParams = new URLSearchParams(window.location.search);
+      const reqTicker = urlParams.get('t') || 'CIPLA.NS';
+      const initial = allStocks.find(s => s.ticker.toUpperCase() === reqTicker.toUpperCase()) || allStocks[0];
+      loadStock(initial, true);
+
+      if (urlParams.has('g')) els.revGrowth.value = urlParams.get('g');
+      if (urlParams.has('m')) els.ebitMargin.value = urlParams.get('m');
+      if (urlParams.has('w')) els.wacc.value = urlParams.get('w');
+      if (urlParams.has('tg')) els.termGrowth.value = urlParams.get('tg');
+      if (urlParams.has('ex')) els.exitMultiple.value = urlParams.get('ex');
+      updateModel();
+    }
+
+    initApp();
+  </script>
+</body>
+</html>
